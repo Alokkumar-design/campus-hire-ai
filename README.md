@@ -13,6 +13,20 @@ npm run dev
 
 Open http://localhost:5173. The API runs on http://localhost:3001. No separate database or API key is required locally: PGlite runs PostgreSQL in-process and stores data in `.data/postgres`.
 
+### Windows database troubleshooting
+
+If the backend fails with `ExitStatus: Program terminated with exit(1)` but `npm test` passes, the embedded database's persistent filesystem may be the cause. First run:
+
+```bash
+npm run dev:memory
+```
+
+This uses PostgreSQL in memory and seeds demo data on startup. **All changes are discarded when the backend stops.** This is a diagnostic/demo mode, not a persistent database replacement. It does not modify existing database files.
+
+For persistent storage, create a local folder outside OneDrive (for example `C:/Projects/campushire-data`), copy `.env.example` to `.env`, and set `PGLITE_DATA_DIR=C:/Projects/campushire-data/postgres`. Then run `npm run dev`. If the filesystem error continues, use a separate PostgreSQL server via DATABASE_URL instead. Node.js 24 is the tested version.
+
+The frontend reloads when edited; restart the backend manually after server changes. The development script intentionally avoids automatically restarting the database when a dependency file changes.
+
 The development app provides demo login buttons. Both demo accounts use password `CampusDemo123!`:
 - Student: `student@campushire.demo`
 - Coordinator: `admin@campushire.demo`

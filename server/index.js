@@ -1,15 +1,38 @@
 import "dotenv/config";
 import { connectDb, seedDemo } from "./db.js";
 import { createApp } from "./app.js";
+
 const production = process.env.NODE_ENV === "production";
+const memory = process.argv.includes("--memory");
 if (
   production &&
   (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)
 )
   throw Error("Set a strong JWT_SECRET for production");
+if (production && memory)
+  throw Error("In-memory demo mode is not supported in production");
 const demo = !production && process.env.DEMO_MODE !== "false";
-const db = await connectDb();
-if (demo) await seedDemo(db);
+
+let db;
+try {
+  db = await connectDb({ memory });
+  if (demo) await seedDemo(db);
+} catch (error) {
+  console.error(
+    "CampusHire database failed to start:",
+    error?.message || error,
+  );
+  if (!production && !memory) {
+    console.error(
+      "Try npm run dev:memory for temporary demo data, or configure PGLITE_DATA_DIR outside synced folders / DATABASE_URL for persistent storage.",
+    );
+  }
+  if (db) await db.close().catch(() => {});
+  process.exit(1);
+}
+
+if (memory)
+  console.log("Using in-memory PostgreSQL: data resets when the server stops.");
 const server = createApp(db, { demo }).listen(process.env.PORT || 3001, () =>
   console.log("CampusHire API ready"),
 );

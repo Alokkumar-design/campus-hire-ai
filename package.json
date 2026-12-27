@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n api,web \"node --watch server/index.js\" \"vite\"",
+    "dev": "concurrently -k -n api,web \"node server/index.js\" \"vite\"",
+    "dev:memory": "concurrently -k -n api,web \"node server/index.js --memory\" \"vite\"",
     "build": "vite build",
     "start": "node server/index.js",
     "test": "node --test",

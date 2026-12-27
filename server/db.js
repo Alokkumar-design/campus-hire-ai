@@ -1,19 +1,22 @@
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { mkdir } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 
 export async function connectDb({
   url = process.env.DATABASE_URL,
   memory = false,
+  dataDir = process.env.PGLITE_DATA_DIR || "./.data/postgres",
 } = {}) {
   let db;
   if (url && !memory) {
     const pool = new pg.Pool({ connectionString: url });
     db = { query: (...args) => pool.query(...args), close: () => pool.end() };
   } else {
-    if (!memory) await mkdir(".data", { recursive: true });
-    const embedded = new PGlite(memory ? undefined : "./.data/postgres");
+    // Resolve the configured path so the database can live outside synced folders.
+    if (!memory) await mkdir(dirname(resolve(dataDir)), { recursive: true });
+    const embedded = await PGlite.create(memory ? undefined : resolve(dataDir));
     db = {
       query: (...args) => embedded.query(...args),
       close: () => embedded.close(),
