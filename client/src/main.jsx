@@ -15,28 +15,18 @@ import {
   ChevronRight,
   Menu,
   CheckCircle2,
-  TrendingUp,
   Users,
   Plus,
   ArrowRight,
   X,
   Info,
-  BookOpen,
-  ShieldCheck,
   RefreshCw,
 } from "lucide-react";
 import "./styles.css";
 
 const branches = ["CSE", "IT", "ECE", "EE", "ME", "CE"];
 const statuses = ["Applied", "Shortlisted", "Interview", "Offered", "Rejected"];
-const colors = [
-  "#b8dbba",
-  "#e1cefa",
-  "#f2d6a6",
-  "#bcd9ea",
-  "#e9bcb8",
-  "#c4ded2",
-];
+const colors = ["#64748b", "#2563eb", "#d97706", "#15803d", "#b91c1c"];
 const emptyJob = {
   company: "",
   title: "",
@@ -56,7 +46,6 @@ const dateStr = (d) =>
         year: "numeric",
       })
     : "—";
-const firstName = (name) => name?.split(" ")[0];
 async function api(url, options = {}) {
   const res = await fetch("/api" + url, {
     ...options,
@@ -82,7 +71,7 @@ function Brand() {
       </span>
       <div>
         CampusHire<span className="brand-ai"> AI</span>
-        <small>PLACEMENT WORKSPACE</small>
+        <small>Placement portal</small>
       </div>
     </div>
   );
@@ -99,20 +88,14 @@ function Field({ label, children, hint }) {
 function Badge({ children, tone = "neutral" }) {
   return <span className={"badge " + tone}>{children}</span>;
 }
-function CompanyIcon({ company, index = 0 }) {
+function CompanyIcon({ company }) {
   return (
-    <span
-      className="company-icon"
-      style={{ background: colors[index % colors.length] }}
-    >
-      {company.slice(0, 1).toUpperCase()}
-    </span>
+    <span className="company-icon">{company.slice(0, 1).toUpperCase()}</span>
   );
 }
 function Empty({ title, detail }) {
   return (
     <div className="empty">
-      <BookOpen size={30} />
       <h3>{title}</h3>
       <p>{detail}</p>
     </div>
@@ -154,45 +137,14 @@ function Auth({ onLogin }) {
   }
   return (
     <div className="auth-layout">
-      <section className="auth-art">
-        <Brand />
-        <div className="auth-message">
-          <span className="eyebrow">BUILT FOR YOUR NEXT STEP</span>
-          <h1>
-            A better path
-            <br />
-            to your <em>first offer.</em>
-          </h1>
-          <p>
-            Discover opportunities, track your applications, and prepare with
-            honest, skills-based AI insights.
-          </p>
-          <div className="auth-tiles">
-            <div>
-              <BriefcaseBusiness />
-              <strong>Opportunities</strong>
-              <small>Find roles that fit</small>
-            </div>
-            <div>
-              <Sparkles />
-              <strong>AI match</strong>
-              <small>Know your skill gaps</small>
-            </div>
-          </div>
-        </div>
-        <small className="auth-footer">Your career, one step at a time.</small>
-      </section>
       <section className="auth-form-area">
         <div className="auth-form">
-          <div className="mobile-brand">
-            <Brand />
-          </div>
-          <span className="eyebrow">CAMPUS PLACEMENTS</span>
-          <h2>{register ? "Create your account" : "Welcome back"}</h2>
+          <Brand />
+          <h1>{register ? "Create an account" : "Sign in"}</h1>
           <p>
             {register
-              ? "Start exploring career opportunities."
-              : "Sign in to your placement workspace."}
+              ? "Register as a student."
+              : "Enter your email and password."}
           </p>
           <form onSubmit={submit}>
             {register && (
@@ -271,9 +223,9 @@ function Auth({ onLogin }) {
           {demo && (
             <div className="demo-box">
               <div>
-                <Info size={17} /> <strong>Explore the demo</strong>
+                <strong>Demo accounts</strong>
               </div>
-              <p>Try either role with sample data.</p>
+              <p>Sign in using the sample data.</p>
               <div className="form-row">
                 <Button
                   kind="secondary"
@@ -307,11 +259,11 @@ function Auth({ onLogin }) {
     </div>
   );
 }
-function JobCard({ job, index, onApply, onAnalyze, admin }) {
+function JobCard({ job, onApply, onAnalyze, admin }) {
   return (
     <article className="job-card">
       <div className="job-top">
-        <CompanyIcon company={job.company} index={index} />
+        <span className="company-name">{job.company}</span>
         <Badge
           tone={
             admin ? "neutral" : job.eligibility?.allowed ? "green" : "amber"
@@ -323,7 +275,6 @@ function JobCard({ job, index, onApply, onAnalyze, admin }) {
               (job.eligibility?.allowed ? "Eligible" : "Not eligible")}
         </Badge>
       </div>
-      <div className="company-name">{job.company}</div>
       <h3>{job.title}</h3>
       <div className="job-meta">
         <span>
@@ -341,7 +292,10 @@ function JobCard({ job, index, onApply, onAnalyze, admin }) {
       <div className="job-bottom">
         <span>
           <CalendarDays size={14} />
-          {dateStr(job.deadline)} · CGPA {Number(job.min_cgpa).toFixed(1)}+
+          Apply by {dateStr(job.deadline)}
+        </span>
+        <span>
+          CGPA {Number(job.min_cgpa).toFixed(1)}+ · {job.branches.join(", ")}
         </span>
         {!admin && (
           <div className="job-actions">
@@ -350,7 +304,7 @@ function JobCard({ job, index, onApply, onAnalyze, admin }) {
               onClick={() => onAnalyze(job.id)}
               aria-label={"Analyze fit for " + job.title}
             >
-              <Sparkles size={15} /> AI fit
+              Check match
             </Button>
             <Button
               disabled={!job.eligibility?.allowed || !!job.application}
@@ -365,175 +319,128 @@ function JobCard({ job, index, onApply, onAnalyze, admin }) {
     </article>
   );
 }
-function Stat({ label, value, icon: Icon, detail, accent }) {
+function Stat({ label, value, icon: Icon }) {
   return (
     <div className="stat">
       <div className="stat-top">
-        <span className={"stat-icon " + accent}>
-          <Icon size={20} />
-        </span>
         <span>{label}</span>
+        <Icon size={18} />
       </div>
       <div className="stat-value">{value}</div>
-      <small>{detail}</small>
     </div>
   );
 }
 function Dashboard({ user, jobs, apps, stats, go, onApply, onAnalyze }) {
-  const admin = user.role === "admin",
-    count = (s) => stats?.applications?.find((a) => a.status === s)?.count || 0,
-    total = apps.length;
+  const admin = user.role === "admin";
+  const count = (s) =>
+    stats?.applications?.find((a) => a.status === s)?.count || 0;
+  const total = apps.length;
   return (
     <>
       <div className="welcome">
         <div>
-          <span className="eyebrow">PLACEMENT SEASON</span>
-          <h1>
-            {admin
-              ? "Placement overview"
-              : "Good to see you, " + firstName(user.name)}
-            <span className="period">.</span>
-          </h1>
+          <h1>{admin ? "Placement dashboard" : "Dashboard"}</h1>
           <p>
             {admin
-              ? "Manage opportunities and keep student applications moving."
-              : "Your next opportunity starts here. Keep your momentum going."}
+              ? user.name
+              : user.name +
+                " · " +
+                user.branch +
+                " · CGPA " +
+                Number(user.cgpa).toFixed(2)}
           </p>
-          <Button onClick={() => go(admin ? "post" : "jobs")}>
-            {admin ? "Post an opportunity" : "Explore opportunities"}
-            <ArrowRight size={17} />
-          </Button>
         </div>
-        <div className="welcome-art" aria-hidden="true">
-          <div className="orbit o1" />
-          <div className="orbit o2" />
-          <div className="art-card">
-            <Sparkles size={24} />
-            <span>CAREER PROGRESS</span>
-            <strong>
-              {admin
-                ? (stats?.jobs ?? 0)
-                : jobs.filter((j) => j.eligibility?.allowed).length}
-            </strong>
-            <small>{admin ? "active roles" : "eligible opportunities"}</small>
-            <div className="art-bars">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
-          </div>
-          <span className="art-spark">✳</span>
-        </div>
+        <Button onClick={() => go(admin ? "post" : "jobs")}>
+          {admin && <Plus size={17} />}
+          {admin ? "Post a job" : "Browse jobs"}
+          {!admin && <ArrowRight size={16} />}
+        </Button>
       </div>
       <div className="stats-grid">
         <Stat
-          label="Active opportunities"
+          label="Open jobs"
           value={stats?.jobs ?? jobs.length}
           icon={BriefcaseBusiness}
-          detail="Open roles on campus"
-          accent="mint"
         />
         <Stat
-          label={admin ? "Registered students" : "Your applications"}
+          label={admin ? "Registered students" : "Applications"}
           value={admin ? (stats?.students ?? 0) : total}
           icon={admin ? Users : ClipboardList}
-          detail={admin ? "In the placement workspace" : "Across all companies"}
-          accent="cream"
         />
         <Stat
-          label="Shortlisted"
+          label="Shortlisted / interview"
           value={count("Shortlisted") + count("Interview")}
-          icon={TrendingUp}
-          detail="Moving to next stages"
-          accent="lavender"
+          icon={ClipboardList}
         />
-        <Stat
-          label="Offers"
-          value={count("Offered")}
-          icon={CheckCircle2}
-          detail="Confirmed offers"
-          accent="blue"
-        />
+        <Stat label="Offers" value={count("Offered")} icon={CheckCircle2} />
       </div>
       <div className="dashboard-grid">
         <section className="panel pipeline">
           <div className="panel-title">
-            <div>
-              <h2>Application pipeline</h2>
-              <p>Progress across recruitment stages</p>
-            </div>
-            <Button
-              kind="plain"
-              onClick={() => go("applications")}
-              aria-label="View applications"
-            >
-              <ArrowUpRight size={19} />
-            </Button>
+            <h2>Application status</h2>
+            <button className="link" onClick={() => go("applications")}>
+              View applications <ChevronRight size={16} />
+            </button>
           </div>
-          {statuses.map((s, i) => (
-            <div className="pipeline-row" key={s}>
-              <span>{s}</span>
-              <div className="track">
+          {statuses.map((status, i) => (
+            <div className="pipeline-row" key={status}>
+              <span>{status}</span>
+              <div
+                className="track"
+                role="progressbar"
+                aria-label={status}
+                aria-valuenow={count(status)}
+                aria-valuemax={Math.max(total, 1)}
+              >
                 <i
                   style={{
-                    width: (total ? (count(s) / total) * 100 : 0) + "%",
+                    width: (total ? (count(status) / total) * 100 : 0) + "%",
                     background: colors[i],
                   }}
                 />
               </div>
-              <strong>{count(s)}</strong>
+              <strong>{count(status)}</strong>
             </div>
           ))}
         </section>
         <section className="panel feature-panel">
-          <div className="feature-top">
-            <span className="feature-icon">
-              {admin ? <ShieldCheck /> : <Sparkles />}
-            </span>
-            <Badge tone="green">
-              {admin ? "COORDINATOR" : "AI CAREER TOOL"}
-            </Badge>
-          </div>
-          <h2>
-            {admin ? "Manage your hiring pipeline" : "Understand your job fit"}
-          </h2>
-          <p>
-            {admin
-              ? "Review student applications and update each outcome in one place."
-              : "Compare your skills to a job description and get actionable preparation suggestions."}
-          </p>
+          <h2>{admin ? "Pending applications" : "Resume match"}</h2>
+          {admin ? (
+            <>
+              <strong className="feature-count">{count("Applied")}</strong>
+              <p>Applications awaiting review.</p>
+            </>
+          ) : (
+            <>
+              <p>Compare your resume with a job's requirements.</p>
+              <ul className="feature-list">
+                <li>Match score</li>
+                <li>Missing skills</li>
+                <li>Interview questions</li>
+              </ul>
+            </>
+          )}
           <Button
             kind="secondary"
             onClick={() => go(admin ? "applications" : "analysis")}
           >
-            {admin ? "Manage applications" : "Analyze my resume"}
+            {admin ? "Review applications" : "Analyze resume"}
             <ArrowRight size={16} />
           </Button>
         </section>
       </div>
       <div className="section-heading">
-        <div>
-          <h2>{admin ? "Recent postings" : "Latest opportunities"}</h2>
-          <p>
-            {admin
-              ? "Recently added campus roles"
-              : "Discover positions that match your profile"}
-          </p>
-        </div>
+        <h2>Recent jobs</h2>
         <button className="link" onClick={() => go("jobs")}>
-          View all <ChevronRight size={17} />
+          View all <ChevronRight size={16} />
         </button>
       </div>
       {jobs.length ? (
         <div className="jobs-grid">
-          {jobs.slice(0, 3).map((job, i) => (
+          {jobs.slice(0, 3).map((job) => (
             <JobCard
               key={job.id}
               job={job}
-              index={i}
               onApply={onApply}
               onAnalyze={onAnalyze}
               admin={admin}
@@ -564,12 +471,11 @@ function Jobs({ jobs, admin, onApply, onAnalyze, onPost }) {
     <>
       <div className="page-heading">
         <div>
-          <h1>Opportunities</h1>
-          <p>Explore campus roles and take your next step.</p>
+          <h1>Jobs</h1>
         </div>
         {admin && (
           <Button onClick={onPost}>
-            <Plus size={17} /> New opportunity
+            <Plus size={17} /> Post a job
           </Button>
         )}
       </div>
@@ -600,11 +506,10 @@ function Jobs({ jobs, admin, onApply, onAnalyze, onPost }) {
       </div>
       {visible.length ? (
         <div className="jobs-grid">
-          {visible.map((job, i) => (
+          {visible.map((job) => (
             <JobCard
               key={job.id}
               job={job}
-              index={i}
               onApply={onApply}
               onAnalyze={onAnalyze}
               admin={admin}
@@ -613,7 +518,7 @@ function Jobs({ jobs, admin, onApply, onAnalyze, onPost }) {
         </div>
       ) : (
         <Empty
-          title="No matching opportunities"
+          title="No matching jobs"
           detail="Try changing your search or filter."
         />
       )}
@@ -628,11 +533,6 @@ function Applications({ apps, admin, onStatus, go }) {
       <div className="page-heading">
         <div>
           <h1>{admin ? "Manage applications" : "My applications"}</h1>
-          <p>
-            {admin
-              ? "Review students and update their recruitment stage."
-              : "Track each role from application to offer."}
-          </p>
         </div>
       </div>
       <div className="filter-bar">
@@ -666,7 +566,7 @@ function Applications({ apps, admin, onStatus, go }) {
                   <tr key={a.id}>
                     <td>
                       <div className="table-company">
-                        <CompanyIcon company={a.company} index={a.job_id} />
+                        <CompanyIcon company={a.company} />
                         <div>
                           <strong>{a.company}</strong>
                           <small>{a.title}</small>
@@ -774,23 +674,16 @@ function Analyzer({ jobs, user, selected, onError }) {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            <Sparkles size={15} /> AI CAREER TOOLS
-          </div>
           <h1>Resume match</h1>
-          <p>
-            Find relevant skills, identify gaps, and prepare for your chosen
-            role.
-          </p>
+          <p>Compare your resume with a selected job.</p>
         </div>
-        <Badge tone="green">Explainable insights</Badge>
       </div>
       <div className="analyzer-grid">
         <section className="panel">
-          <h2>Analyze your fit</h2>
+          <h2>Resume and job</h2>
           <p className="muted">
-            Your resume stays in the application. The optional AI receives only
-            the role and calculated skill gaps.
+            Optional AI advice only receives the job title and skill gaps, not
+            your resume.
           </p>
           <form onSubmit={analyze}>
             <Field label="Target opportunity">
@@ -827,7 +720,7 @@ function Analyzer({ jobs, user, selected, onError }) {
                 checked={useAI}
                 onChange={(e) => setUseAI(e.target.checked)}
               />{" "}
-              Request optional AI-generated preparation advice (if configured)
+              Include AI advice (if configured)
             </label>
             <Button className="full" disabled={busy || !jobs.length}>
               {busy ? "Analyzing…" : "Analyze resume"}
@@ -840,7 +733,6 @@ function Analyzer({ jobs, user, selected, onError }) {
             <>
               <div className="panel-title">
                 <h2>Match result</h2>
-                <Badge tone="green">Skill-based</Badge>
               </div>
               <div className="score-row">
                 <div
@@ -853,15 +745,9 @@ function Analyzer({ jobs, user, selected, onError }) {
                   </div>
                 </div>
                 <div>
-                  <h3>
-                    {result.score >= 75
-                      ? "Strong skill coverage"
-                      : result.score >= 45
-                        ? "Room to grow"
-                        : "Build foundational skills"}
-                  </h3>
+                  <h3>Resume match score</h3>
                   <p className="muted">
-                    A preparation estimate, not an ATS or hiring prediction.
+                    A skill-matching estimate, not a hiring prediction.
                   </p>
                   <small>{result.method}</small>
                 </div>
@@ -884,7 +770,7 @@ function Analyzer({ jobs, user, selected, onError }) {
                   <p className="muted">No exact skills found.</p>
                 )}
               </div>
-              <h3>Skills to improve</h3>
+              <h3>Missing skills</h3>
               <div className="skills missing-skills">
                 {result.missing.length ? (
                   result.missing.map((s) => <span key={s}>{s}</span>)
@@ -892,7 +778,7 @@ function Analyzer({ jobs, user, selected, onError }) {
                   <p className="muted">All listed skills matched.</p>
                 )}
               </div>
-              <h3>Recommended actions</h3>
+              <h3>Suggestions</h3>
               <ul className="insight-list">
                 {result.recommendations.map((s) => (
                   <li key={s}>{s}</li>
@@ -918,14 +804,8 @@ function Analyzer({ jobs, user, selected, onError }) {
             </>
           ) : (
             <div className="result-empty">
-              <span className="feature-icon">
-                <Sparkles size={30} />
-              </span>
-              <h2>Your insights will appear here</h2>
-              <p>
-                Select a role and enter resume text to see your match, missing
-                skills, and practice questions.
-              </p>
+              <h2>No analysis yet</h2>
+              <p>Select a job and enter your resume to get a match score.</p>
             </div>
           )}
         </section>
@@ -954,7 +834,7 @@ function Analyzer({ jobs, user, selected, onError }) {
         ) : (
           <Empty
             title="No analyses yet"
-            detail="Your previous results will appear here."
+            detail="Run an analysis to see your history."
           />
         )}
       </div>
@@ -990,7 +870,6 @@ function Profile({ user, onSave, onError }) {
       <div className="page-heading">
         <div>
           <h1>My profile</h1>
-          <p>Keep your academic details and resume up to date.</p>
         </div>
       </div>
       <section className="panel narrow">
@@ -1078,8 +957,7 @@ function PostJob({ onSuccess, onError }) {
     <>
       <div className="page-heading">
         <div>
-          <h1>Post an opportunity</h1>
-          <p>Publish a role with clear eligibility requirements.</p>
+          <h1>Post a job</h1>
         </div>
       </div>
       <section className="panel narrow">
@@ -1185,7 +1063,7 @@ function PostJob({ onSuccess, onError }) {
             </div>
           </div>
           <Button disabled={busy || !f.branches.length}>
-            {busy ? "Publishing…" : "Publish opportunity"}
+            {busy ? "Publishing…" : "Publish job"}
             <ArrowRight size={17} />
           </Button>
         </form>
@@ -1295,11 +1173,11 @@ function App() {
   if (!user) return <Auth onLogin={setUser} />;
   const admin = user.role === "admin";
   const nav = [
-    ["dashboard", "Overview", LayoutDashboard],
-    ["jobs", "Opportunities", BriefcaseBusiness],
+    ["dashboard", "Dashboard", LayoutDashboard],
+    ["jobs", "Jobs", BriefcaseBusiness],
     ["applications", admin ? "Applications" : "My applications", ClipboardList],
     ...(admin
-      ? [["post", "Post opportunity", Plus]]
+      ? [["post", "Post a job", Plus]]
       : [
           ["analysis", "Resume match", Sparkles],
           ["profile", "My profile", UserRound],
@@ -1312,7 +1190,6 @@ function App() {
       )}
       <aside className={"sidebar " + (mobile ? "mobile-open" : "")}>
         <Brand />
-        <div className="workspace-label">WORKSPACE</div>
         <nav>
           {nav.map(([id, label, Icon]) => (
             <button
@@ -1325,16 +1202,10 @@ function App() {
             >
               <Icon size={20} />
               <span>{label}</span>
-              {page === id && <span className="nav-dot" />}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="side-note">
-            <GraduationCap size={21} />
-            <strong>Placement season</strong>
-            <small>Keep your next step in focus.</small>
-          </div>
           <div className="side-user">
             <span className="avatar">{user.name[0]}</span>
             <div>
@@ -1357,8 +1228,6 @@ function App() {
             >
               <Menu />
             </button>
-            <span>Workspace</span>
-            <ChevronRight size={16} />
             <strong>{nav.find((x) => x[0] === page)?.[1]}</strong>
           </div>
           <div className="topbar-right">
@@ -1371,9 +1240,9 @@ function App() {
             >
               <RefreshCw size={17} />
             </button>
-            <Badge tone="green">
-              {admin ? "Coordinator" : "Student"} portal
-            </Badge>
+            <span className="account-role">
+              {admin ? "Coordinator" : "Student"}
+            </span>
             <span className="avatar">{user.name[0]}</span>
           </div>
         </header>
@@ -1429,7 +1298,7 @@ function App() {
           {page === "post" && admin && (
             <PostJob
               onSuccess={() => {
-                notify("Opportunity published", "success");
+                notify("Job published", "success");
                 go("jobs");
                 refresh();
               }}
@@ -1476,10 +1345,7 @@ function App() {
             <p>
               {pendingJob.title} · {pendingJob.location}
             </p>
-            <p>
-              Confirm to submit your application using your current student
-              profile.
-            </p>
+            <p>Submit your application with your current profile?</p>
             <div className="form-row">
               <Button
                 kind="secondary"
