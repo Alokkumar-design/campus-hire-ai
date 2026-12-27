@@ -35,7 +35,7 @@ export function createApp(
   app.use(helmet());
   app.use(express.json({ limit: "64kb" }));
   app.use(cookieParser());
-  // Reject browser cross-origin mutation requests. Same-origin Vite proxy uses the forwarded host.
+  // Reject browser cross-origin mutations. Vite preserves the original Host header.
   app.use("/api", (req, res, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       const origin = req.get("origin");
