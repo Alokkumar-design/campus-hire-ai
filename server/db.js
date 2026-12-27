@@ -1,17 +1,23 @@
-import { PGlite } from '@electric-sql/pglite';
-import pg from 'pg';
-import { mkdir } from 'node:fs/promises';
-import bcrypt from 'bcryptjs';
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import { mkdir } from "node:fs/promises";
+import bcrypt from "bcryptjs";
 
-export async function connectDb({ url = process.env.DATABASE_URL, memory = false } = {}) {
+export async function connectDb({
+  url = process.env.DATABASE_URL,
+  memory = false,
+} = {}) {
   let db;
   if (url && !memory) {
     const pool = new pg.Pool({ connectionString: url });
     db = { query: (...args) => pool.query(...args), close: () => pool.end() };
   } else {
-    if (!memory) await mkdir('.data', { recursive: true });
-    const embedded = new PGlite(memory ? undefined : './.data/postgres');
-    db = { query: (...args) => embedded.query(...args), close: () => embedded.close() };
+    if (!memory) await mkdir(".data", { recursive: true });
+    const embedded = new PGlite(memory ? undefined : "./.data/postgres");
+    db = {
+      query: (...args) => embedded.query(...args),
+      close: () => embedded.close(),
+    };
   }
   await db.query(`CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
@@ -39,22 +45,85 @@ export async function connectDb({ url = process.env.DATABASE_URL, memory = false
   return db;
 }
 export async function seedDemo(db) {
-  const password = await bcrypt.hash('CampusDemo123!', 12);
-  await db.query(`INSERT INTO users(name,email,password_hash,role,branch,cgpa,resume) VALUES
+  const password = await bcrypt.hash("CampusDemo123!", 12);
+  await db.query(
+    `INSERT INTO users(name,email,password_hash,role,branch,cgpa,resume) VALUES
     ('Alex Sharma','student@campushire.demo',$1,'student','CSE',9.34,'B.Tech CSE student. Experience with C++, Python, SQL, Git, data structures, REST APIs and React. Built a college project with JavaScript.'),
     ('Placement Coordinator','admin@campushire.demo',$1,'admin','',0,'')
-    ON CONFLICT(email) DO NOTHING`,[password]);
-  const { rows } = await db.query('SELECT COUNT(*)::int AS count FROM jobs');
+    ON CONFLICT(email) DO NOTHING`,
+    [password],
+  );
+  const { rows } = await db.query("SELECT COUNT(*)::int AS count FROM jobs");
   if (rows[0].count) return;
-  const deadline = new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+  const deadline = new Date(Date.now() + 30 * 86400000)
+    .toISOString()
+    .slice(0, 10);
   const jobs = [
-    ['Northstar Labs','Software Development Engineer','Bengaluru','12–16 LPA','Build reliable web services, collaborate with engineers, and solve data structure problems.',['C++','DSA','SQL','Git','REST APIs'],7.5,['CSE','IT','ECE']],
-    ['PixelWorks','Frontend Developer','Remote','8–12 LPA','Develop accessible React interfaces, integrate APIs, and test responsive applications.',['JavaScript','React','CSS','Git','REST APIs'],7,['CSE','IT']],
-    ['CloudBridge','Backend Engineer','Hyderabad','10–14 LPA','Design backend APIs and relational database schemas. Work with containers and caching.',['Node.js','Express','PostgreSQL','Docker','Redis'],8,['CSE','IT','ECE']],
-    ['DataCove','Data Analyst','Pune','7–10 LPA','Analyze datasets, build dashboards and communicate actionable insights.',['Python','SQL','Excel','Statistics','Pandas'],7,['CSE','IT','ECE','EE','ME','CE']],
-    ['Orbit Systems','Associate Engineer','Gurugram','9–13 LPA','Write maintainable software, troubleshoot systems and document technical designs.',['Java','DSA','Git','Linux'],8.5,['CSE','IT','ECE']],
-    ['Greenfield Tech','Full Stack Engineer','Bengaluru','11–15 LPA','Implement full-stack features with secure authentication and automated tests.',['React','Node.js','Express','PostgreSQL','Testing'],7.5,['CSE','IT']]
+    [
+      "Northstar Labs",
+      "Software Development Engineer",
+      "Bengaluru",
+      "12–16 LPA",
+      "Build reliable web services, collaborate with engineers, and solve data structure problems.",
+      ["C++", "DSA", "SQL", "Git", "REST APIs"],
+      7.5,
+      ["CSE", "IT", "ECE"],
+    ],
+    [
+      "PixelWorks",
+      "Frontend Developer",
+      "Remote",
+      "8–12 LPA",
+      "Develop accessible React interfaces, integrate APIs, and test responsive applications.",
+      ["JavaScript", "React", "CSS", "Git", "REST APIs"],
+      7,
+      ["CSE", "IT"],
+    ],
+    [
+      "CloudBridge",
+      "Backend Engineer",
+      "Hyderabad",
+      "10–14 LPA",
+      "Design backend APIs and relational database schemas. Work with containers and caching.",
+      ["Node.js", "Express", "PostgreSQL", "Docker", "Redis"],
+      8,
+      ["CSE", "IT", "ECE"],
+    ],
+    [
+      "DataCove",
+      "Data Analyst",
+      "Pune",
+      "7–10 LPA",
+      "Analyze datasets, build dashboards and communicate actionable insights.",
+      ["Python", "SQL", "Excel", "Statistics", "Pandas"],
+      7,
+      ["CSE", "IT", "ECE", "EE", "ME", "CE"],
+    ],
+    [
+      "Orbit Systems",
+      "Associate Engineer",
+      "Gurugram",
+      "9–13 LPA",
+      "Write maintainable software, troubleshoot systems and document technical designs.",
+      ["Java", "DSA", "Git", "Linux"],
+      8.5,
+      ["CSE", "IT", "ECE"],
+    ],
+    [
+      "Greenfield Tech",
+      "Full Stack Engineer",
+      "Bengaluru",
+      "11–15 LPA",
+      "Implement full-stack features with secure authentication and automated tests.",
+      ["React", "Node.js", "Express", "PostgreSQL", "Testing"],
+      7.5,
+      ["CSE", "IT"],
+    ],
   ];
-  for (const j of jobs) await db.query(`INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[...j,deadline]);
+  for (const j of jobs)
+    await db.query(
+      `INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [...j, deadline],
+    );
 }
