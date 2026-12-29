@@ -2,6 +2,8 @@
 
 A full-stack campus placement workspace with a transparent, candidate-facing AI resume-matching tool. Students discover opportunities, check eligibility and track applications; coordinators post jobs and manage recruitment stages.
 
+**Live demo:** [campus-hire-ai.onrender.com](https://campus-hire-ai.onrender.com) · Click **Open student demo** to explore the application with a private temporary guest account. Fictional job and resume data only. The free hosting service may take a moment to wake up after inactivity.
+
 ## Run locally
 
 Prerequisites: Node.js 22.12+ (24 recommended), npm and Git.
