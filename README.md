@@ -2,7 +2,7 @@
 
 A full-stack campus placement workspace with a transparent, candidate-facing AI resume-matching tool. Students discover opportunities, check eligibility and track applications; coordinators post jobs and manage recruitment stages.
 
-**Live demo:** [campus-hire-ai.onrender.com](https://campus-hire-ai.onrender.com) · Click **Open student demo** to explore the application with a private temporary guest account. Fictional job and resume data only. The free hosting service may take a moment to wake up after inactivity.
+**Live demo:** [campus-hire-ai.onrender.com](https://campus-hire-ai.onrender.com) · Choose **Student demo** or **Coordinator demo**. Each visitor has a private temporary workspace with fictional jobs and applicants. Switch roles from the sidebar to try the entire workflow. The free hosting service may take a moment to wake up after inactivity.
 
 ## Run locally
 
@@ -30,6 +30,7 @@ The default Windows location is now outside OneDrive, so no manual setup is need
 The frontend reloads when edited; restart the backend manually after server changes. The development script intentionally avoids automatically restarting the database when a dependency file changes.
 
 The development app provides demo login buttons. Both demo accounts use password `CampusDemo123!`:
+
 - Student: `student@campushire.demo`
 - Coordinator: `admin@campushire.demo`
 
@@ -82,23 +83,24 @@ erDiagram
 
 ## API overview
 
-| Method | Route | Access |
-|---|---|---|
-| POST | /api/register | Public (student creation only; disabled in portfolio mode) |
-| POST | /api/guest | Public (isolated student session, portfolio mode only) |
-| POST | /api/login | Public |
-| POST | /api/logout | Public |
-| GET | /api/me | Authenticated |
-| PUT | /api/profile | Student |
-| GET | /api/jobs | Authenticated |
-| POST | /api/jobs | Coordinator |
-| POST | /api/jobs/:id/apply | Eligible student |
-| GET | /api/applications | Student sees own; coordinator sees all |
-| PATCH | /api/applications/:id | Coordinator |
-| POST | /api/analyze | Student |
-| GET | /api/analyses | Student, own history only |
-| GET | /api/stats | Authenticated |
-| GET | /api/health | Public |
+| Method | Route                 | Access                                                                    |
+| ------ | --------------------- | ------------------------------------------------------------------------- |
+| POST   | /api/register         | Public (student creation only; disabled in portfolio mode)                |
+| POST   | /api/guest            | Public (create isolated student or coordinator demo, portfolio mode only) |
+| POST   | /api/guest/switch     | Authenticated demo user (switch role in the same workspace)               |
+| POST   | /api/login            | Public                                                                    |
+| POST   | /api/logout           | Public                                                                    |
+| GET    | /api/me               | Authenticated                                                             |
+| PUT    | /api/profile          | Student                                                                   |
+| GET    | /api/jobs             | Authenticated                                                             |
+| POST   | /api/jobs             | Coordinator                                                               |
+| POST   | /api/jobs/:id/apply   | Eligible student                                                          |
+| GET    | /api/applications     | Student sees own; coordinator sees all                                    |
+| PATCH  | /api/applications/:id | Coordinator                                                               |
+| POST   | /api/analyze          | Student                                                                   |
+| GET    | /api/analyses         | Student, own history only                                                 |
+| GET    | /api/stats            | Authenticated                                                             |
+| GET    | /api/health           | Public                                                                    |
 
 ## AI implementation
 
@@ -140,6 +142,7 @@ git push -u origin main
 Authenticate using GitHub CLI or a credential manager; never put a password/token in source code. If using the source ZIP instead, extract it and initialize Git first (`git init -b main`, `git add .`, `git commit -m "feat: initial CampusHire AI platform"`). If using the included Git bundle, clone it to preserve the existing commits.
 
 For changes:
+
 ```bash
 git status
 git diff
@@ -154,9 +157,9 @@ The included `render.yaml` provisions a free Singapore-region Node web service t
 
 1. Create a fresh PostgreSQL database in a nearby region and obtain its connection string. Do not upload local student data.
 2. In Render, create a Blueprint from this repository (`main`) and supply the database connection string when asked. Select the free web plan and review the cost before approving.
-3. After deployment, visit the service URL and use **Open student demo**. Confirm the sample jobs, application workflow, and resume analysis work.
+3. After deployment, visit the service URL and choose **Student demo** or **Coordinator demo**. Apply to a sample job as a student, then switch to the coordinator role to update the application's status. Switch back to see the update. Try posting a demo job and using resume matching.
 
-The hosted portfolio mode seeds six fictional job listings without the shared local demo accounts. Every visitor receives an independent temporary student account; public registration is disabled, and guest accounts older than one day are removed when a new guest starts. Use only fictional resume/profile details. The coordinator's local demo account is not available publicly. The private real coordinator can be provisioned separately using the instructions below.
+The hosted portfolio mode creates an isolated workspace containing six fictional job listings, a guest student, a demo coordinator, and four sample applicants. Both roles share only that workspace, so public coordinators can post jobs and update sample or guest applications without seeing other visitors' data or private accounts. Workspaces expire after one day and are removed when a new guest starts. Public registration and shared local demo credentials are disabled. Use fictional information only. The private real coordinator can be provisioned separately using the instructions below.
 
 The free web service can sleep when idle, so its first request may be slow. The database is hosted separately rather than using Render's 30-day free PostgreSQL instance. Free plans have quotas and are suitable for a small portfolio demo, not a real placement office.
 

@@ -1021,6 +1021,71 @@ input[type="checkbox"] {
   color: var(--muted);
   margin: 6px 0 13px;
 }
+.portfolio-choices {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0 12px;
+}
+.demo-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f6f8fb;
+  color: var(--primary);
+  text-align: left;
+}
+.demo-choice > div {
+  flex: 1;
+  min-width: 0;
+}
+.demo-choice strong,
+.demo-choice small {
+  display: block;
+}
+.demo-choice strong {
+  color: #27354b;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.demo-choice small,
+.demo-note,
+.existing-account {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.demo-choice:hover:not(:disabled),
+.demo-choice:focus-visible {
+  border-color: var(--primary);
+  background: #edf3fb;
+}
+.demo-choice:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.existing-account {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 5px;
+}
+.demo-role-switch {
+  margin-bottom: 16px;
+}
+.demo-role-switch small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.demo-role-switch .btn {
+  font-size: 12px;
+  padding: 9px 6px;
+  white-space: normal;
+}
 .error {
   font-size: 13px;
   color: #9a2424;

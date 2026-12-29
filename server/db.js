@@ -27,7 +27,24 @@ export async function connectDb({
   let db;
   if (url && !memory) {
     const pool = new pg.Pool({ connectionString: url });
-    db = { query: (...args) => pool.query(...args), close: () => pool.end() };
+    db = {
+      query: (...args) => pool.query(...args),
+      close: () => pool.end(),
+      transaction: async (run) => {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const result = await run(client);
+          await client.query("COMMIT");
+          return result;
+        } catch (err) {
+          await client.query("ROLLBACK");
+          throw err;
+        } finally {
+          client.release();
+        }
+      },
+    };
   } else {
     // Resolve the configured path so the database can live outside synced folders.
     if (!memory) await mkdir(dirname(resolve(dataDir)), { recursive: true });
@@ -35,6 +52,7 @@ export async function connectDb({
     db = {
       query: (...args) => embedded.query(...args),
       close: () => embedded.close(),
+      transaction: (run) => embedded.transaction(run),
     };
   }
   await db.query(`CREATE TABLE IF NOT EXISTS users (
@@ -60,6 +78,22 @@ export async function connectDb({
     job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
     result JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW()
   )`);
+  // Existing installations retain their data; NULL identifies the normal workspace.
+  await db.query(`CREATE TABLE IF NOT EXISTS demo_workspaces (
+    id UUID PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await db.query(
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS demo_workspace UUID REFERENCES demo_workspaces(id) ON DELETE CASCADE",
+  );
+  await db.query(
+    "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS demo_workspace UUID REFERENCES demo_workspaces(id) ON DELETE CASCADE",
+  );
+  await db.query(
+    "CREATE INDEX IF NOT EXISTS users_demo_workspace_idx ON users(demo_workspace)",
+  );
+  await db.query(
+    "CREATE INDEX IF NOT EXISTS jobs_demo_workspace_idx ON jobs(demo_workspace)",
+  );
   return db;
 }
 export async function seedDemo(db) {
@@ -75,9 +109,15 @@ export async function seedDemo(db) {
 }
 
 // Public portfolio hosting needs fictional opportunities, not shared credentials.
-export async function seedSampleJobs(db, { portfolio = false } = {}) {
-  const { rows } = await db.query("SELECT COUNT(*)::int AS count FROM jobs");
-  if (rows[0].count) return;
+export async function seedSampleJobs(
+  db,
+  { portfolio = false, workspace = null } = {},
+) {
+  const { rows } = await db.query(
+    "SELECT id FROM jobs WHERE demo_workspace IS NOT DISTINCT FROM $1::uuid ORDER BY id",
+    [workspace],
+  );
+  if (rows.length) return rows;
   const deadline = new Date(Date.now() + (portfolio ? 365 : 30) * 86400000)
     .toISOString()
     .slice(0, 10);
@@ -143,10 +183,14 @@ export async function seedSampleJobs(db, { portfolio = false } = {}) {
       ["CSE", "IT"],
     ],
   ];
-  for (const j of jobs)
-    await db.query(
-      `INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [...j, deadline],
+  const created = [];
+  for (const j of jobs) {
+    const result = await db.query(
+      `INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline,demo_workspace)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [...j, deadline, workspace],
     );
+    created.push(result.rows[0]);
+  }
+  return created;
 }

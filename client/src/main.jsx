@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -139,11 +139,11 @@ function Auth({ onLogin }) {
       setBusy(false);
     }
   }
-  async function openGuest() {
+  async function openGuest(role) {
     setBusy(true);
     setError("");
     try {
-      const data = await api("/guest", { method: "POST" });
+      const data = await api("/guest", { method: "POST", body: { role } });
       onLogin(data.user);
     } catch (err) {
       setError(err.message);
@@ -156,12 +156,60 @@ function Auth({ onLogin }) {
       <section className="auth-form-area">
         <div className="auth-form">
           <Brand />
-          <h1>{register ? "Create an account" : "Sign in"}</h1>
+          <h1>
+            {portfolio
+              ? "Choose a demo"
+              : register
+                ? "Create an account"
+                : "Sign in"}
+          </h1>
           <p>
-            {register
-              ? "Register as a student."
-              : "Enter your email and password."}
+            {portfolio
+              ? "Explore the placement portal as a student or coordinator."
+              : register
+                ? "Register as a student."
+                : "Enter your email and password."}
           </p>
+          {portfolio && (
+            <div className="portfolio-choices">
+              <button
+                className="demo-choice"
+                disabled={busy}
+                onClick={() => openGuest("student")}
+              >
+                <GraduationCap size={24} />
+                <div>
+                  <strong>Student demo</strong>
+                  <small>Find jobs, apply and match your resume.</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+              <button
+                className="demo-choice"
+                disabled={busy}
+                onClick={() => openGuest("admin")}
+              >
+                <Users size={24} />
+                <div>
+                  <strong>Coordinator demo</strong>
+                  <small>Post jobs and manage applications.</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+              {busy && <p role="status">Opening your workspace…</p>}
+              <p className="demo-note">
+                Private, temporary workspace. Use fictional information only.
+              </p>
+              {error && (
+                <div className="error" role="alert">
+                  {error}
+                </div>
+              )}
+              <div className="existing-account">
+                Already have an account? Sign in below.
+              </div>
+            </div>
+          )}
           <form onSubmit={submit}>
             {register && (
               <Field label="Full name">
@@ -217,7 +265,7 @@ function Auth({ onLogin }) {
                 </Field>
               </div>
             )}
-            {error && <div className="error">{error}</div>}
+            {!portfolio && error && <div className="error">{error}</div>}
             <Button disabled={busy} className="full">
               {busy ? "Signing in…" : register ? "Create account" : "Sign in"}
               <ArrowRight size={17} />
@@ -237,23 +285,6 @@ function Auth({ onLogin }) {
                 {register ? "Sign in" : "Create an account"}
               </button>
             </p>
-          )}
-          {portfolio && (
-            <div className="demo-box">
-              <strong>Try CampusHire AI</strong>
-              <p>
-                Explore fictional jobs and resume matching with a temporary
-                student account. Please use sample information only.
-              </p>
-              <Button
-                kind="secondary"
-                className="full"
-                disabled={busy}
-                onClick={openGuest}
-              >
-                Open student demo
-              </Button>
-            </div>
           )}
           {demo && (
             <div className="demo-box">
@@ -1118,9 +1149,12 @@ function App() {
     [mobile, setMobile] = useState(false),
     [pendingJob, setPendingJob] = useState(null),
     [applying, setApplying] = useState(false),
-    [fetching, setFetching] = useState(false);
+    [fetching, setFetching] = useState(false),
+    [switching, setSwitching] = useState(false);
+  const refreshVersion = useRef(0);
   const notify = (message, type = "error") => setToast({ message, type });
   async function refresh() {
+    const version = ++refreshVersion.current;
     setFetching(true);
     try {
       const [a, b, c] = await Promise.all([
@@ -1128,13 +1162,14 @@ function App() {
         api("/applications"),
         api("/stats"),
       ]);
+      if (version !== refreshVersion.current) return;
       setJobs(a.jobs);
       setApps(b.applications);
       setStats(c);
     } catch (err) {
-      notify(err.message);
+      if (version === refreshVersion.current) notify(err.message);
     } finally {
-      setFetching(false);
+      if (version === refreshVersion.current) setFetching(false);
     }
   }
   useEffect(() => {
@@ -1186,6 +1221,7 @@ function App() {
   async function logout() {
     try {
       await api("/logout", { method: "POST" });
+      ++refreshVersion.current;
       setUser(null);
       setPage("dashboard");
       setJobs([]);
@@ -1193,8 +1229,32 @@ function App() {
       setStats(null);
       setPendingJob(null);
       setSelected(null);
+      setFetching(false);
     } catch (e) {
       notify(e.message);
+    }
+  }
+  async function switchDemoRole() {
+    setSwitching(true);
+    try {
+      const role = user.role === "student" ? "admin" : "student";
+      const data = await api("/guest/switch", {
+        method: "POST",
+        body: { role },
+      });
+      ++refreshVersion.current;
+      setJobs([]);
+      setApps([]);
+      setStats(null);
+      setPendingJob(null);
+      setSelected(null);
+      setFetching(false);
+      go("dashboard");
+      setUser(data.user);
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setSwitching(false);
     }
   }
   if (loading)
@@ -1241,6 +1301,24 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          {user.isDemo && (
+            <div className="demo-role-switch">
+              <small>Demo workspace</small>
+              <Button
+                kind="secondary"
+                className="full"
+                disabled={switching || applying || fetching}
+                onClick={switchDemoRole}
+              >
+                <RefreshCw size={16} />
+                {switching
+                  ? "Switching…"
+                  : admin
+                    ? "Switch to Student"
+                    : "Switch to Coordinator"}
+              </Button>
+            </div>
+          )}
           <div className="side-user">
             <span className="avatar">{user.name[0]}</span>
             <div>

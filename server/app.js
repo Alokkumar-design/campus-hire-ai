@@ -9,9 +9,17 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { analyzeResume, eligible } from "./matching.js";
 import { enhance } from "./ai.js";
+import { seedSampleJobs } from "./db.js";
 const BRANCHES = ["CSE", "IT", "ECE", "EE", "ME", "CE"];
 const STATUSES = ["Applied", "Shortlisted", "Interview", "Offered", "Rejected"];
-const publicUser = ({ password_hash, ...user }) => user;
+const publicUser = ({ password_hash, demo_workspace, ...user }) => ({
+  ...user,
+  isDemo: Boolean(demo_workspace),
+});
+const demoEmail = (workspace, role) =>
+  `guest+${role}-${workspace}@campushire.demo`;
+const isGuestEmail = (email) =>
+  email.startsWith("guest+") && email.endsWith("@campushire.demo");
 const hasText = (value, max = 200, min = 1) =>
   typeof value === "string" &&
   value.trim().length >= min &&
@@ -68,8 +76,17 @@ export function createApp(
       const { sub } = jwt.verify(req.cookies.session || "", secret, {
         algorithms: ["HS256"],
       });
-      req.user = await one("SELECT * FROM users WHERE id=$1", [sub]);
-      if (!req.user) throw Error();
+      req.user = await one(
+        `SELECT u.* FROM users u LEFT JOIN demo_workspaces w ON w.id=u.demo_workspace
+         WHERE u.id=$1 AND (u.demo_workspace IS NULL OR w.created_at>=NOW()-INTERVAL '1 day')`,
+        [sub],
+      );
+      if (
+        !req.user ||
+        (req.user.demo_workspace && !portfolio) ||
+        (isGuestEmail(req.user.email) && !req.user.demo_workspace)
+      )
+        throw Error();
       next();
     } catch {
       res.status(401).json({ error: "Please sign in" });
@@ -103,34 +120,122 @@ export function createApp(
     legacyHeaders: false,
     message: { error: "Too many attempts. Try again later." },
   });
+  const demoJobLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many demo job posts. Try again later." },
+  });
   app.get("/api/health", (req, res) => res.json({ ok: true }));
   app.get("/api/config", (req, res) => res.json({ demo, portfolio }));
-  // Each public demo visitor gets a separate, disposable student account.
-  // No shared password or public coordinator access.
+  // Each visitor receives an isolated workspace with two selectable roles.
+  // The coordinator can only manage fictional jobs and applicants in that workspace.
   app.post("/api/guest", limiter, async (req, res) => {
     if (!portfolio)
       return res.status(404).json({ error: "Guest access is disabled" });
+    const requestedRole = req.body?.role ?? "student";
+    if (!["student", "admin"].includes(requestedRole))
+      return res.status(400).json({ error: "Choose Student or Coordinator" });
     await db.query(
-      "DELETE FROM users WHERE role='student' AND email LIKE 'guest+%@campushire.demo' AND created_at < NOW() - INTERVAL '1 day'",
+      "DELETE FROM demo_workspaces WHERE created_at<NOW()-INTERVAL '1 day'",
     );
-    const guest = await one(
-      "INSERT INTO users(name,email,password_hash,role,branch,cgpa,resume) VALUES($1,$2,$3,'student','CSE',8.5,$4) RETURNING *",
-      [
+    await db.query(
+      "DELETE FROM users WHERE demo_workspace IS NULL AND role='student' AND email LIKE 'guest+%@campushire.demo' AND created_at < NOW() - INTERVAL '1 day'",
+    );
+    const workspace = randomUUID();
+    const hash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
+    const guest = await db.transaction(async (tx) => {
+      await tx.query("INSERT INTO demo_workspaces(id) VALUES($1)", [workspace]);
+      const insertUser = async (
+        name,
+        key,
+        userRole,
+        branch,
+        cgpa,
+        resume = "",
+      ) =>
+        (
+          await tx.query(
+            `INSERT INTO users(name,email,password_hash,role,branch,cgpa,resume,demo_workspace)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+            [
+              name,
+              demoEmail(workspace, key),
+              hash,
+              userRole,
+              branch,
+              cgpa,
+              resume,
+              workspace,
+            ],
+          )
+        ).rows[0];
+      const student = await insertUser(
         "Guest Student",
-        "guest+" + randomUUID() + "@campushire.demo",
-        await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+        "student",
+        "student",
+        "CSE",
+        8.5,
         "B.Tech CSE student. Built web applications with JavaScript, React, Node.js and REST APIs. Comfortable with C++, Git, SQL and data structures.",
+      );
+      const coordinator = await insertUser(
+        "Demo Coordinator",
+        "admin",
+        "admin",
+        "",
+        0,
+      );
+      const jobs = await seedSampleJobs(tx, { portfolio: true, workspace });
+      const samples = [
+        ["Sample Priya", "CSE", 9.1, 0, "Shortlisted"],
+        ["Sample Rohan", "IT", 8.7, 1, "Interview"],
+        ["Sample Neha", "CSE", 8.4, 2, "Applied"],
+        ["Sample Arjun", "ECE", 8.8, 3, "Offered"],
+      ];
+      for (const [i, sample] of samples.entries()) {
+        const [name, branch, cgpa, jobIndex, status] = sample;
+        const applicant = await insertUser(
+          name,
+          `sample-${i}`,
+          "student",
+          branch,
+          cgpa,
+        );
+        await tx.query(
+          "INSERT INTO applications(user_id,job_id,status) VALUES($1,$2,$3)",
+          [applicant.id, jobs[jobIndex].id, status],
+        );
+      }
+      return requestedRole === "admin" ? coordinator : student;
+    });
+    session(res, guest);
+  });
+  app.post("/api/guest/switch", auth, limiter, async (req, res) => {
+    if (!portfolio || !req.user.demo_workspace)
+      return res.status(403).json({
+        error: "Role switching is only available in a demo workspace",
+      });
+    const requestedRole = req.body?.role;
+    if (!["student", "admin"].includes(requestedRole))
+      return res.status(400).json({ error: "Choose Student or Coordinator" });
+    const guest = await one(
+      "SELECT * FROM users WHERE demo_workspace=$1 AND role=$2 AND email=$3",
+      [
+        req.user.demo_workspace,
+        requestedRole,
+        demoEmail(req.user.demo_workspace, requestedRole),
       ],
     );
+    if (!guest)
+      return res.status(404).json({ error: "Start a new demo workspace" });
     session(res, guest);
   });
   app.post("/api/register", limiter, async (req, res) => {
     if (portfolio)
-      return res
-        .status(403)
-        .json({
-          error: "Use the guest demo instead of real personal information",
-        });
+      return res.status(403).json({
+        error: "Use the guest demo instead of real personal information",
+      });
     const { name, email, password, branch, cgpa } = req.body || {};
     if (
       !hasText(name, 100, 2) ||
@@ -175,7 +280,11 @@ export function createApp(
     const user = await one("SELECT * FROM users WHERE email=$1", [
       email.toLowerCase().trim(),
     ]);
-    if (!user || !(await bcrypt.compare(password, user.password_hash)))
+    if (
+      !user ||
+      isGuestEmail(user.email) ||
+      !(await bcrypt.compare(password, user.password_hash))
+    )
       return res.status(401).json({ error: "Incorrect email or password" });
     session(res, user);
   });
@@ -209,7 +318,8 @@ export function createApp(
   });
   app.get("/api/jobs", auth, async (req, res) => {
     const jobs = await all(
-      "SELECT * FROM jobs ORDER BY created_at DESC,id DESC",
+      "SELECT * FROM jobs WHERE demo_workspace IS NOT DISTINCT FROM $1::uuid ORDER BY created_at DESC,id DESC",
+      [req.user.demo_workspace],
     );
     const applications =
       req.user.role === "student"
@@ -227,58 +337,79 @@ export function createApp(
       })),
     });
   });
-  app.post("/api/jobs", auth, role("admin"), async (req, res) => {
-    const {
-      company,
-      title,
-      location,
-      salary,
-      description,
-      skills,
-      min_cgpa,
-      branches,
-      deadline,
-    } = req.body || {};
-    if (
-      ![company, title, location, salary].every((v) => hasText(v, 120)) ||
-      !hasText(description, 5000, 10) ||
-      !Array.isArray(skills) ||
-      !skills.length ||
-      skills.length > 30 ||
-      !skills.every((s) => hasText(s, 60)) ||
-      !numberOk(min_cgpa, 0, 10) ||
-      !Array.isArray(branches) ||
-      !branches.length ||
-      !branches.every((b) => BRANCHES.includes(b)) ||
-      typeof deadline !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
-      Number.isNaN(Date.parse(deadline)) ||
-      new Date(deadline).toISOString().slice(0, 10) !== deadline ||
-      deadline < new Date().toISOString().slice(0, 10)
-    )
-      return res.status(400).json({
-        error: "Check job details, skills, eligibility and future deadline",
-      });
-    const job = await one(
-      "INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
-      [
+  app.post(
+    "/api/jobs",
+    auth,
+    role("admin"),
+    (req, res, next) =>
+      req.user.demo_workspace ? demoJobLimiter(req, res, next) : next(),
+    async (req, res) => {
+      const {
         company,
         title,
         location,
         salary,
         description,
-        [...new Set(skills.map((s) => s.trim()))],
+        skills,
         min_cgpa,
-        [...new Set(branches)],
+        branches,
         deadline,
-      ],
-    );
-    res.status(201).json({ job });
-  });
+      } = req.body || {};
+      if (
+        ![company, title, location, salary].every((v) => hasText(v, 120)) ||
+        !hasText(description, 5000, 10) ||
+        !Array.isArray(skills) ||
+        !skills.length ||
+        skills.length > 30 ||
+        !skills.every((s) => hasText(s, 60)) ||
+        !numberOk(min_cgpa, 0, 10) ||
+        !Array.isArray(branches) ||
+        !branches.length ||
+        !branches.every((b) => BRANCHES.includes(b)) ||
+        typeof deadline !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+        Number.isNaN(Date.parse(deadline)) ||
+        new Date(deadline).toISOString().slice(0, 10) !== deadline ||
+        deadline < new Date().toISOString().slice(0, 10)
+      )
+        return res.status(400).json({
+          error: "Check job details, skills, eligibility and future deadline",
+        });
+      if (req.user.demo_workspace) {
+        const { count } = await one(
+          "SELECT COUNT(*)::int AS count FROM jobs WHERE demo_workspace=$1",
+          [req.user.demo_workspace],
+        );
+        if (count >= 30)
+          return res
+            .status(429)
+            .json({ error: "This demo workspace has reached its job limit" });
+      }
+      const job = await one(
+        "INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline,demo_workspace) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
+        [
+          company,
+          title,
+          location,
+          salary,
+          description,
+          [...new Set(skills.map((s) => s.trim()))],
+          min_cgpa,
+          [...new Set(branches)],
+          deadline,
+          req.user.demo_workspace,
+        ],
+      );
+      res.status(201).json({ job });
+    },
+  );
   app.post("/api/jobs/:id/apply", auth, role("student"), async (req, res) => {
     if (!idOk(req.params.id))
       return res.status(400).json({ error: "Invalid job ID" });
-    const job = await one("SELECT * FROM jobs WHERE id=$1", [req.params.id]);
+    const job = await one(
+      "SELECT * FROM jobs WHERE id=$1 AND demo_workspace IS NOT DISTINCT FROM $2::uuid",
+      [req.params.id, req.user.demo_workspace],
+    );
     if (!job) return res.status(404).json({ error: "Job not found" });
     if (!eligible(req.user, job).allowed)
       return res
@@ -300,8 +431,14 @@ export function createApp(
     const admin = req.user.role === "admin";
     res.json({
       applications: await all(
-        `SELECT a.id,a.status,a.created_at,a.job_id,j.company,j.title,j.location,u.name AS student,u.branch,u.cgpa FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id ${admin ? "" : "WHERE a.user_id=$1"} ORDER BY a.created_at DESC`,
-        admin ? [] : [req.user.id],
+        `SELECT a.id,a.status,a.created_at,a.job_id,j.company,j.title,j.location,u.name AS student,u.branch,u.cgpa
+         FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id
+         WHERE j.demo_workspace IS NOT DISTINCT FROM $1::uuid AND u.demo_workspace IS NOT DISTINCT FROM $1::uuid
+         AND ($1::uuid IS NOT NULL OR u.email NOT LIKE 'guest+%@campushire.demo')
+         ${admin ? "" : "AND a.user_id=$2"} ORDER BY a.created_at DESC`,
+        admin
+          ? [req.user.demo_workspace]
+          : [req.user.demo_workspace, req.user.id],
       ),
     });
   });
@@ -309,8 +446,11 @@ export function createApp(
     if (!idOk(req.params.id) || !STATUSES.includes(req.body?.status))
       return res.status(400).json({ error: "Invalid application or status" });
     const row = await one(
-      "UPDATE applications SET status=$1 WHERE id=$2 RETURNING *",
-      [req.body?.status, req.params.id],
+      `UPDATE applications a SET status=$1 FROM jobs j, users u
+       WHERE a.id=$2 AND a.job_id=j.id AND a.user_id=u.id
+       AND j.demo_workspace IS NOT DISTINCT FROM $3::uuid AND u.demo_workspace IS NOT DISTINCT FROM $3::uuid
+       AND ($3::uuid IS NOT NULL OR u.email NOT LIKE 'guest+%@campushire.demo') RETURNING a.*`,
+      [req.body?.status, req.params.id, req.user.demo_workspace],
     );
     row
       ? res.json({ application: row })
@@ -331,7 +471,10 @@ export function createApp(
         return res.status(400).json({
           error: "Select a job and enter at least 20 characters of resume text",
         });
-      const job = await one("SELECT * FROM jobs WHERE id=$1", [jobId]);
+      const job = await one(
+        "SELECT * FROM jobs WHERE id=$1 AND demo_workspace IS NOT DISTINCT FROM $2::uuid",
+        [jobId, req.user.demo_workspace],
+      );
       if (!job) return res.status(404).json({ error: "Job not found" });
       let result = analyzeResume(resume, job);
       if (useAI === true) result = await enhance(result, job);
@@ -353,17 +496,23 @@ export function createApp(
   app.get("/api/stats", auth, async (req, res) => {
     const admin = req.user.role === "admin";
     const applications = await all(
-      "SELECT status,COUNT(*)::int AS count FROM applications " +
-        (admin ? "" : "WHERE user_id=$1 ") +
-        "GROUP BY status",
-      admin ? [] : [req.user.id],
+      `SELECT a.status,COUNT(*)::int AS count FROM applications a
+       JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id
+       WHERE j.demo_workspace IS NOT DISTINCT FROM $1::uuid AND u.demo_workspace IS NOT DISTINCT FROM $1::uuid
+       AND ($1::uuid IS NOT NULL OR u.email NOT LIKE 'guest+%@campushire.demo')
+       ${admin ? "" : "AND a.user_id=$2"} GROUP BY a.status`,
+      admin
+        ? [req.user.demo_workspace]
+        : [req.user.demo_workspace, req.user.id],
     );
     const jobs = await one(
-      "SELECT COUNT(*)::int AS count FROM jobs WHERE deadline>=CURRENT_DATE",
+      "SELECT COUNT(*)::int AS count FROM jobs WHERE deadline>=CURRENT_DATE AND demo_workspace IS NOT DISTINCT FROM $1::uuid",
+      [req.user.demo_workspace],
     );
     const students = admin
       ? await one(
-          "SELECT COUNT(*)::int AS count FROM users WHERE role='student'",
+          "SELECT COUNT(*)::int AS count FROM users WHERE role='student' AND demo_workspace IS NOT DISTINCT FROM $1::uuid AND ($1::uuid IS NOT NULL OR email NOT LIKE 'guest+%@campushire.demo')",
+          [req.user.demo_workspace],
         )
       : null;
     res.json({ jobs: jobs.count, applications, students: students?.count });
