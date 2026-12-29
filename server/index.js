@@ -1,5 +1,10 @@
 import "dotenv/config";
-import { connectDb, configuredDataDir, seedDemo } from "./db.js";
+import {
+  connectDb,
+  configuredDataDir,
+  seedDemo,
+  seedSampleJobs,
+} from "./db.js";
 import { resolve } from "node:path";
 import { createApp } from "./app.js";
 
@@ -12,13 +17,17 @@ if (
   throw Error("Set a strong JWT_SECRET for production");
 if (production && memory)
   throw Error("In-memory demo mode is not supported in production");
+const portfolio = production && process.env.PORTFOLIO_MODE === "true";
 const demo = !production && process.env.DEMO_MODE !== "false";
+if (portfolio && !process.env.DATABASE_URL)
+  throw Error("Configure DATABASE_URL for persistent portfolio hosting");
 const dataDir = configuredDataDir();
 
 let db;
 try {
   db = await connectDb({ memory, dataDir });
   if (demo) await seedDemo(db);
+  if (portfolio) await seedSampleJobs(db, { portfolio: true });
 } catch (error) {
   console.error(
     "CampusHire database failed to start:",
@@ -38,8 +47,9 @@ if (memory)
 else if (process.env.DATABASE_URL)
   console.log("Using external PostgreSQL server.");
 else console.log("Using persistent PostgreSQL:", resolve(dataDir));
-const server = createApp(db, { demo }).listen(process.env.PORT || 3001, () =>
-  console.log("CampusHire API ready"),
+const server = createApp(db, { demo, portfolio }).listen(
+  process.env.PORT || 3001,
+  () => console.log("CampusHire API ready"),
 );
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () =>

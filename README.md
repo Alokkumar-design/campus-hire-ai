@@ -82,7 +82,8 @@ erDiagram
 
 | Method | Route | Access |
 |---|---|---|
-| POST | /api/register | Public (student creation only) |
+| POST | /api/register | Public (student creation only; disabled in portfolio mode) |
+| POST | /api/guest | Public (isolated student session, portfolio mode only) |
 | POST | /api/login | Public |
 | POST | /api/logout | Public |
 | GET | /api/me | Authenticated |
@@ -145,14 +146,26 @@ git commit -m "feat: describe a specific improvement"
 git push
 ```
 
+## Deploy a public portfolio demo
+
+The included `render.yaml` provisions a free Singapore-region Node web service that serves both the API and compiled React application. It generates a JWT secret, checks `/api/health`, and deploys after GitHub CI passes. Bring a **fresh hosted PostgreSQL database** (for example, a Neon free project); enter its TLS connection string as the secret `DATABASE_URL` in Render. Never commit that string.
+
+1. Create a fresh PostgreSQL database in a nearby region and obtain its connection string. Do not upload local student data.
+2. In Render, create a Blueprint from this repository (`main`) and supply the database connection string when asked. Select the free web plan and review the cost before approving.
+3. After deployment, visit the service URL and use **Open student demo**. Confirm the sample jobs, application workflow, and resume analysis work.
+
+The hosted portfolio mode seeds six fictional job listings without the shared local demo accounts. Every visitor receives an independent temporary student account; public registration is disabled, and guest accounts older than one day are removed when a new guest starts. Use only fictional resume/profile details. The coordinator's local demo account is not available publicly. The private real coordinator can be provisioned separately using the instructions below.
+
+The free web service can sleep when idle, so its first request may be slow. The database is hosted separately rather than using Render's 30-day free PostgreSQL instance. Free plans have quotas and are suitable for a small portfolio demo, not a real placement office.
+
 ## Production configuration
 
 - Build with `npm run build`.
 - Set NODE_ENV=production, a random JWT_SECRET (at least 32 characters), and a secure PostgreSQL DATABASE_URL. Use HTTPS. Same-origin hosting simplifies cookie authentication.
 - Provision the first coordinator with ADMIN_EMAIL and a strong ADMIN_PASSWORD, then run `npm run seed`. Never commit credentials.
-- Demo seeding is disabled in production. Use a fresh production database, never the demo DB.
+- Shared demo accounts are disabled in production. Set PORTFOLIO_MODE=true only for a fresh public sample database (it requires DATABASE_URL); otherwise do not enable sample seeding or guest access. Never point a public demo at real placement data.
 - Make sure persistent storage, database backups, TLS, logging and monitoring are configured by the hosting provider.
-- Dockerfile and CI are supplied. Test the actual hosted environment before treating it as production-ready.
+- Dockerfile, Render Blueprint and CI are supplied. Test the actual hosted environment before treating it as production-ready.
 
 ## Project structure
 

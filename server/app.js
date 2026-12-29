@@ -4,7 +4,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { analyzeResume, eligible } from "./matching.js";
@@ -28,10 +28,14 @@ export function createApp(
     secret = process.env.JWT_SECRET || randomBytes(32).toString("hex"),
     production = process.env.NODE_ENV === "production",
     demo = false,
+    portfolio = false,
+    trustProxy = process.env.TRUST_PROXY === "1" ? 1 : false,
   } = {},
 ) {
   const app = express();
   app.disable("x-powered-by");
+  // Enable only behind a trusted single-hop hosting proxy.
+  app.set("trust proxy", trustProxy);
   app.use(helmet());
   app.use(express.json({ limit: "64kb" }));
   app.use(cookieParser());
@@ -100,23 +104,47 @@ export function createApp(
     message: { error: "Too many attempts. Try again later." },
   });
   app.get("/api/health", (req, res) => res.json({ ok: true }));
-  app.get("/api/config", (req, res) => res.json({ demo }));
+  app.get("/api/config", (req, res) => res.json({ demo, portfolio }));
+  // Each public demo visitor gets a separate, disposable student account.
+  // No shared password or public coordinator access.
+  app.post("/api/guest", limiter, async (req, res) => {
+    if (!portfolio)
+      return res.status(404).json({ error: "Guest access is disabled" });
+    await db.query(
+      "DELETE FROM users WHERE role='student' AND email LIKE 'guest+%@campushire.demo' AND created_at < NOW() - INTERVAL '1 day'",
+    );
+    const guest = await one(
+      "INSERT INTO users(name,email,password_hash,role,branch,cgpa,resume) VALUES($1,$2,$3,'student','CSE',8.5,$4) RETURNING *",
+      [
+        "Guest Student",
+        "guest+" + randomUUID() + "@campushire.demo",
+        await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+        "B.Tech CSE student. Built web applications with JavaScript, React, Node.js and REST APIs. Comfortable with C++, Git, SQL and data structures.",
+      ],
+    );
+    session(res, guest);
+  });
   app.post("/api/register", limiter, async (req, res) => {
+    if (portfolio)
+      return res
+        .status(403)
+        .json({
+          error: "Use the guest demo instead of real personal information",
+        });
     const { name, email, password, branch, cgpa } = req.body || {};
     if (
       !hasText(name, 100, 2) ||
       !emailOk(email) ||
+      email.trim().toLowerCase().endsWith("@campushire.demo") ||
       !hasText(password, 72, 8) ||
       Buffer.byteLength(password) > 72 ||
       !BRANCHES.includes(branch) ||
       !numberOk(cgpa, 0, 10)
     )
-      return res
-        .status(400)
-        .json({
-          error:
-            "Enter a valid name, email, password (8–72 bytes), branch and CGPA",
-        });
+      return res.status(400).json({
+        error:
+          "Enter a valid name, email, password (8–72 bytes), branch and CGPA",
+      });
     try {
       const user = await one(
         "INSERT INTO users(name,email,password_hash,role,branch,cgpa) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
@@ -228,11 +256,9 @@ export function createApp(
       new Date(deadline).toISOString().slice(0, 10) !== deadline ||
       deadline < new Date().toISOString().slice(0, 10)
     )
-      return res
-        .status(400)
-        .json({
-          error: "Check job details, skills, eligibility and future deadline",
-        });
+      return res.status(400).json({
+        error: "Check job details, skills, eligibility and future deadline",
+      });
     const job = await one(
       "INSERT INTO jobs(company,title,location,salary,description,skills,min_cgpa,branches,deadline) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
       [
@@ -302,12 +328,9 @@ export function createApp(
     async (req, res) => {
       const { jobId, resume, useAI } = req.body || {};
       if (!idOk(String(jobId)) || !hasText(resume, 12000, 20))
-        return res
-          .status(400)
-          .json({
-            error:
-              "Select a job and enter at least 20 characters of resume text",
-          });
+        return res.status(400).json({
+          error: "Select a job and enter at least 20 characters of resume text",
+        });
       const job = await one("SELECT * FROM jobs WHERE id=$1", [jobId]);
       if (!job) return res.status(404).json({ error: "Job not found" });
       let result = analyzeResume(resume, job);
@@ -357,16 +380,14 @@ export function createApp(
   }
   app.use((err, req, res, next) => {
     console.error(err.message);
-    res
-      .status(err.status === 413 ? 413 : err.status === 400 ? 400 : 500)
-      .json({
-        error:
-          err.status === 413
-            ? "Request too large"
-            : err.status === 400
-              ? "Invalid request"
-              : "Something went wrong",
-      });
+    res.status(err.status === 413 ? 413 : err.status === 400 ? 400 : 500).json({
+      error:
+        err.status === 413
+          ? "Request too large"
+          : err.status === 400
+            ? "Invalid request"
+            : "Something went wrong",
+    });
   });
   return app;
 }

@@ -104,6 +104,7 @@ function Empty({ title, detail }) {
 function Auth({ onLogin }) {
   const [register, setRegister] = useState(false),
     [demo, setDemo] = useState(false),
+    [portfolio, setPortfolio] = useState(false),
     [form, setForm] = useState({
       name: "",
       email: "",
@@ -115,7 +116,10 @@ function Auth({ onLogin }) {
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api("/config")
-      .then((d) => setDemo(d.demo))
+      .then((d) => {
+        setDemo(d.demo);
+        setPortfolio(d.portfolio);
+      })
       .catch(() => {});
   }, []);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -128,6 +132,18 @@ function Auth({ onLogin }) {
         method: "POST",
         body: account || form,
       });
+      onLogin(data.user);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function openGuest() {
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api("/guest", { method: "POST" });
       onLogin(data.user);
     } catch (err) {
       setError(err.message);
@@ -207,19 +223,38 @@ function Auth({ onLogin }) {
               <ArrowRight size={17} />
             </Button>
           </form>
-          <p className="auth-switch">
-            {register ? "Already registered?" : "New to CampusHire?"}{" "}
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setRegister(!register);
-                setError("");
-              }}
-            >
-              {register ? "Sign in" : "Create an account"}
-            </button>
-          </p>
+          {!portfolio && (
+            <p className="auth-switch">
+              {register ? "Already registered?" : "New to CampusHire?"}{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setRegister(!register);
+                  setError("");
+                }}
+              >
+                {register ? "Sign in" : "Create an account"}
+              </button>
+            </p>
+          )}
+          {portfolio && (
+            <div className="demo-box">
+              <strong>Try CampusHire AI</strong>
+              <p>
+                Explore fictional jobs and resume matching with a temporary
+                student account. Please use sample information only.
+              </p>
+              <Button
+                kind="secondary"
+                className="full"
+                disabled={busy}
+                onClick={openGuest}
+              >
+                Open student demo
+              </Button>
+            </div>
+          )}
           {demo && (
             <div className="demo-box">
               <div>

@@ -71,9 +71,14 @@ export async function seedDemo(db) {
     ON CONFLICT(email) DO NOTHING`,
     [password],
   );
+  await seedSampleJobs(db);
+}
+
+// Public portfolio hosting needs fictional opportunities, not shared credentials.
+export async function seedSampleJobs(db, { portfolio = false } = {}) {
   const { rows } = await db.query("SELECT COUNT(*)::int AS count FROM jobs");
   if (rows[0].count) return;
-  const deadline = new Date(Date.now() + 30 * 86400000)
+  const deadline = new Date(Date.now() + (portfolio ? 365 : 30) * 86400000)
     .toISOString()
     .slice(0, 10);
   const jobs = [
