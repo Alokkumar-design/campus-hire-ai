@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The API runs on http://localhost:3001. No separate database or API key is required locally: PGlite runs PostgreSQL in-process and stores data in `.data/postgres`.
+Open http://localhost:5173. The API runs on http://localhost:3001. No separate database or API key is required locally: PGlite runs PostgreSQL in-process and stores data in `%LOCALAPPDATA%/CampusHireAI/postgres` on Windows (outside OneDrive) and `.data/postgres` on other platforms. Data survives server restarts.
 
 ### Windows database troubleshooting
 
@@ -23,7 +23,7 @@ npm run dev:memory
 
 This uses PostgreSQL in memory and seeds demo data on startup. **All changes are discarded when the backend stops.** This is a diagnostic/demo mode, not a persistent database replacement. It does not modify existing database files.
 
-For persistent storage, create a local folder outside OneDrive (for example `C:/Projects/campushire-data`), copy `.env.example` to `.env`, and set `PGLITE_DATA_DIR=C:/Projects/campushire-data/postgres`. Then run `npm run dev`. If the filesystem error continues, use a separate PostgreSQL server via DATABASE_URL instead. Node.js 24 is the tested version.
+The default Windows location is now outside OneDrive, so no manual setup is needed. For an existing database in a different folder, set `PGLITE_DATA_DIR` to its current path to keep using it; the application never moves or deletes old databases. If the filesystem error continues, use a separate PostgreSQL server via DATABASE_URL instead. Node.js 24 is the tested version.
 
 The frontend reloads when edited; restart the backend manually after server changes. The development script intentionally avoids automatically restarting the database when a dependency file changes.
 
@@ -34,7 +34,7 @@ The development app provides demo login buttons. Both demo accounts use password
 All seed companies are fictional. Demo data is not a real college placement record. Do not reuse these passwords elsewhere.
 
 ```bash
-npm test         # unit tests and end-to-end API integration
+npm test         # unit, API, development proxy, and persistence tests
 npm run build    # bundles the React app
 npm start        # serves API plus built web app on port 3001
 ```

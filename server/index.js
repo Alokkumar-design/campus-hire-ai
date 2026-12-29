@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { connectDb, seedDemo } from "./db.js";
+import { connectDb, configuredDataDir, seedDemo } from "./db.js";
+import { resolve } from "node:path";
 import { createApp } from "./app.js";
 
 const production = process.env.NODE_ENV === "production";
@@ -12,10 +13,11 @@ if (
 if (production && memory)
   throw Error("In-memory demo mode is not supported in production");
 const demo = !production && process.env.DEMO_MODE !== "false";
+const dataDir = configuredDataDir();
 
 let db;
 try {
-  db = await connectDb({ memory });
+  db = await connectDb({ memory, dataDir });
   if (demo) await seedDemo(db);
 } catch (error) {
   console.error(
@@ -33,6 +35,9 @@ try {
 
 if (memory)
   console.log("Using in-memory PostgreSQL: data resets when the server stops.");
+else if (process.env.DATABASE_URL)
+  console.log("Using external PostgreSQL server.");
+else console.log("Using persistent PostgreSQL:", resolve(dataDir));
 const server = createApp(db, { demo }).listen(process.env.PORT || 3001, () =>
   console.log("CampusHire API ready"),
 );

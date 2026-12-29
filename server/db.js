@@ -1,13 +1,28 @@
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { mkdir } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, win32 } from "node:path";
 import bcrypt from "bcryptjs";
+
+// Keep persistent Windows data out of OneDrive-synced project folders.
+export function defaultDataDir({
+  platform = process.platform,
+  localAppData = process.env.LOCALAPPDATA,
+} = {}) {
+  if (platform === "win32" && localAppData) {
+    return win32.join(localAppData, "CampusHireAI", "postgres");
+  }
+  return "./.data/postgres";
+}
+
+export function configuredDataDir() {
+  return process.env.PGLITE_DATA_DIR || defaultDataDir();
+}
 
 export async function connectDb({
   url = process.env.DATABASE_URL,
   memory = false,
-  dataDir = process.env.PGLITE_DATA_DIR || "./.data/postgres",
+  dataDir = configuredDataDir(),
 } = {}) {
   let db;
   if (url && !memory) {
